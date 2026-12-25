@@ -32,8 +32,8 @@ function field(o, name, label, type = 'text', extra = '', when = '') {
     : `<input name="${name}" type="${type}" value="${esc(v)}" ${extra}>`;
   return `<label class="${type === 'area' ? 'wide' : ''}" ${when ? `data-when="${when}"` : ''}>${label}${input}</label>`;
 }
-const jobFields = o => field(o, 'companyName', 'Company name *', 'text', 'required pattern=".*\\S.*"') + field(o, 'jobTitle', 'Job title *', 'text', 'required pattern=".*\\S.*"')
-  + field(o, 'jobType', 'Job type *', TYPES) + field(o, 'internshipDuration', 'Duration (months)', 'number', 'min="1" max="36"', 'jobType=Internship') + field(o, 'location', 'Location');
+const jobFields = o => field(o, 'companyName', 'Company name') + field(o, 'jobTitle', 'Job title')
+  + field(o, 'jobType', 'Job type', TYPES) + field(o, 'internshipDuration', 'Duration (months)', 'number', 'min="1" max="36"', 'jobType=Internship') + field(o, 'location', 'Location');
 function conditions() {
   document.querySelectorAll('#modal [data-when]').forEach(el => {
     const [n, v] = el.dataset.when.split('=');
@@ -52,8 +52,8 @@ function appForm(app, savedId = '') {
   const a = { status: 'Applied', appliedDate: today(), jobType: 'Full-time', appliedVia: 'LinkedIn', ...app };
   showModal(`<h2>${a.id ? 'Edit' : 'Add'} application</h2><form class="grid" data-kind="apps" data-id="${esc(a.id || '')}" data-saved="${esc(savedId)}">
   <h3>Job</h3>${jobFields(a)}
-  <h3>Application</h3>${field(a, 'status', 'Status', STATUS)}${field(a, 'appliedDate', 'Applied date *', 'date', 'required')}${field(a, 'appliedVia', 'Applied via', SOURCES)}${field(a, 'otherSource', 'Other source', 'text', '', 'appliedVia=Other')}${field(a, 'applicationMethod', 'Application method', METHODS)}${field(a, 'referralPerson', 'Referral person', 'text', '', 'applicationMethod=Referral')}
-  <h3>Job description</h3>${field(a, 'jdUrl', 'JD URL', 'url', 'pattern="https?://.+"')}${field(a, 'roleSummary', 'Role summary')}
+  <h3>Application</h3>${field(a, 'status', 'Status', STATUS)}${field(a, 'appliedDate', 'Applied date', 'date')}${field(a, 'appliedVia', 'Applied via', SOURCES)}${field(a, 'otherSource', 'Other source', 'text', '', 'appliedVia=Other')}${field(a, 'applicationMethod', 'Application method', METHODS)}${field(a, 'referralPerson', 'Referral person', 'text', '', 'applicationMethod=Referral')}
+  <h3>Job description</h3>${field(a, 'jdUrl', 'JD URL', 'text')}${field(a, 'roleSummary', 'Role summary')}
   <h3>Resume submitted</h3><label class="wide">Resume<select name="resumeId">${resumeOptions(a)}</select></label>${uploader()}
   <h3>Follow-up and notes</h3>${field(a, 'followUpDate', 'Follow-up date', 'date')}${field(a, 'notes', 'Notes', 'area')}
   <div class="wide bar"><button class="primary">Save application</button>${btn('close', 'Cancel')}</div></form>`);
@@ -61,7 +61,7 @@ function appForm(app, savedId = '') {
 }
 function savedForm(s = {}) {
   s = { jobType: 'Full-time', source: 'LinkedIn', dateSaved: today(), ...s };
-  showModal(`<h2>${s.id ? 'Edit saved job' : 'Save job for later'}</h2><form class="grid" data-kind="saved" data-id="${esc(s.id || '')}">${jobFields(s)}${field(s, 'applicationUrl', 'Application URL', 'url', 'pattern="https?://.+"')}${field(s, 'source', 'Source', SOURCES)}${field(s, 'otherSource', 'Other source', 'text', '', 'source=Other')}${field(s, 'dateSaved', 'Date saved', 'date', 'readonly')}${field(s, 'notes', 'Notes', 'area')}<div class="wide bar"><button class="primary">Save job</button>${btn('close', 'Cancel')}</div></form>`);
+  showModal(`<h2>${s.id ? 'Edit saved job' : 'Save job for later'}</h2><form class="grid" data-kind="saved" data-id="${esc(s.id || '')}">${jobFields(s)}${field(s, 'applicationUrl', 'Application URL', 'text')}${field(s, 'source', 'Source', SOURCES)}${field(s, 'otherSource', 'Other source', 'text', '', 'source=Other')}${field(s, 'dateSaved', 'Date saved', 'date', 'readonly')}${field(s, 'notes', 'Notes', 'area')}<div class="wide bar"><button class="primary">Save job</button>${btn('close', 'Cancel')}</div></form>`);
   conditions();
 }
 async function setStatus(a, status) {
@@ -74,6 +74,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const kind = f.dataset.kind, v = Object.fromEntries(new FormData(f)), list = D()[kind];
   for (const k in v) v[k] = v[k].trim();
+  for (const k of ['jdUrl', 'applicationUrl']) if (v[k] && !/^https?:\/\//i.test(v[k])) v[k] = 'https://' + v[k];
   v.internshipDuration = v.jobType === 'Internship' && v.internshipDuration ? +v.internshipDuration : null;
   if (kind === 'apps') {
     if (v.appliedVia !== 'Other') v.otherSource = '';
@@ -85,7 +86,7 @@ document.addEventListener('submit', async e => {
   let item = list.find(x => x.id === f.dataset.id);
   if (!item) {
     const same = x => [x.companyName, x.jobTitle].join('|').toLowerCase() === [v.companyName, v.jobTitle].join('|').toLowerCase();
-    if (list.some(same) && !await ask('This company and job title already exist here. Save another?')) return;
+    if ((v.companyName || v.jobTitle) && list.some(same) && !await ask('This company and job title already exist here. Save another?')) return;
     item = { id: uid(), createdAt: new Date().toISOString() };
     if (kind === 'apps') Object.assign(item, { status: v.status, history: [{ from: null, to: v.status, at: item.createdAt }] });
     list.push(item);
@@ -98,12 +99,12 @@ document.addEventListener('submit', async e => {
 });
 
 /* Pages */
-const appRows = list => list.map(a => [`<b>${esc(a.companyName)}</b>`, esc(a.jobTitle), esc(a.jobType), date(a.appliedDate),
+const appRows = list => list.map(a => [`<b>${esc(a.companyName || 'No company name')}</b>`, esc(a.jobTitle), esc(a.jobType), date(a.appliedDate),
   `<select data-status="${a.id}" aria-label="Status">${options(STATUS, a.status)}</select>`, esc(a.applicationMethod), esc(a.resumeDisplayName || 'None'),
   btn('view', 'View', a.id) + btn('edit', 'Edit', a.id) + btn('delApp', 'Delete', a.id, 'danger')]);
 function results() {
   const f = filter, list = D().apps.filter(a => (a.companyName + ' ' + a.jobTitle).toLowerCase().includes(f.q.toLowerCase())
-    && ['status', 'jobType', 'applicationMethod'].every(k => !f[k] || a[k] === f[k]) && (!f.from || a.appliedDate >= f.from) && (!f.to || a.appliedDate <= f.to))
+    && ['status', 'jobType', 'applicationMethod'].every(k => !f[k] || a[k] === f[k]) && (!f.from || a.appliedDate >= f.from) && (!f.to || (a.appliedDate && a.appliedDate <= f.to)))
     .sort((a, b) => f.sort === 'az' ? a.companyName.localeCompare(b.companyName) : (f.sort === 'old' ? 1 : -1) * a.appliedDate.localeCompare(b.appliedDate));
   return table(['Company', 'Job title', 'Type', 'Applied', 'Status', 'Method', 'Resume', 'Actions'], appRows(list), D().apps.length ? 'No applications match these filters.' : 'No applications yet. Add your first one.');
 }
@@ -143,7 +144,7 @@ const views = {
     return `<div class="box"><p>${conn ? 'Connected as ' + esc(Drive.user) : 'Connect Google Drive to upload, preview and download resumes.'}</p><div class="bar">${conn ? btn('disconnect', 'Disconnect') : btn('connect', 'Connect Google Drive', '', 'primary')}</div></div>${uploader()}<input data-resume-search placeholder="Search resumes" value="${esc(resumeQuery)}"><div id="resumeList">${resumeTable()}</div>`;
   },
   analytics: () => stats([['Total', D().apps.length], ['Interviews', count(interviewed)], ['Offers', count(a => /Offer/.test(a.status))], ['Rejections', count(a => a.status === 'Rejected')]])
-    + bars('By status', a => a.status) + bars('By job type', a => a.jobType) + bars('By source', a => a.appliedVia) + bars('By month', a => a.appliedDate.slice(0, 7)),
+    + bars('By status', a => a.status) + bars('By job type', a => a.jobType) + bars('By source', a => a.appliedVia) + bars('By month', a => a.appliedDate.slice(0, 7) || 'No date'),
   settings: () => `<div class="box"><h3>Backup</h3><p>Records live only in this browser. Clearing browser data removes them, so export a backup often.</p><div class="bar">${btn('export', 'Export full backup', '', 'primary')}${btn('exportResumes', 'Export resume list')}<label>Import backup <input type="file" id="import" accept=".json"></label></div></div>
     <div class="box"><h3>Storage</h3><p>App data: ${(JSON.stringify(D()).length / 1024).toFixed(1)} KB<br>Google Drive: ${Drive.connected() ? 'connected' : 'not connected'}<br>Resumes: ${D().resumes.filter(r => r.available).length}, ${(D().resumes.filter(r => r.available).reduce((n, r) => n + r.size, 0) / 1048576).toFixed(2)} MB</p><p class="mute">Resume files stay in your Google Drive. Reconnect the same account to reach them.</p></div>`
 };
